@@ -35,7 +35,9 @@
 # include <OpenGL/OpenGL.h>
 #endif
 
-#ifdef __unix__
+#ifdef RLAWT_WAYLAND
+#	include <EGL/egl.h>
+#elif defined(__unix__)
 #	include <X11/Xlib.h>
 #	include <GL/glx.h>
 #endif
@@ -91,7 +93,11 @@ typedef struct {
 	int offsetY;
 #endif
 
-#ifdef __unix__
+#ifdef RLAWT_WAYLAND
+	jobject component;
+	struct WaylandContext *wayland;
+	EGLContext context;
+#elif defined(__unix__)
 	Display *dpy;
 	Drawable drawable;
 	GLXContext context;

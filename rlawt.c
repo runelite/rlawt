@@ -60,6 +60,7 @@ void rlawtUnlockAWT(JNIEnv *env, AWTContext *ctx) {
 	}
 }
 
+#ifndef RLAWT_WAYLAND
 JNIEXPORT jlong JNICALL Java_net_runelite_rlawt_AWTContext_create0(JNIEnv *env, jclass _self, jobject component) {
 	AWTContext *ctx = calloc(1, sizeof(AWTContext));
 
@@ -91,6 +92,7 @@ free_ctx:
 	free(ctx);
 	return 0;
 }
+#endif
 
 JNIEXPORT void JNICALL Java_net_runelite_rlawt_AWTContext_destroy(JNIEnv *env, jobject self) {
 	AWTContext *ctx = rlawtGetContext(env, self);
@@ -169,7 +171,7 @@ JNIEXPORT jlong JNICALL Java_net_runelite_rlawt_AWTContext_getGLXDisplay(JNIEnv 
 		return 0;
 	}
 
-#ifdef __unix__
+#if defined(__unix__) && !defined(RLAWT_WAYLAND)
 	return (jlong) ctx->dpy;
 #else
 	rlawtThrow(env, "not supported");

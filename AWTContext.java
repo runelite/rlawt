@@ -26,6 +26,7 @@ package net.runelite.rlawt;
 
 import java.awt.Component;
 import java.awt.Insets;
+import java.awt.Toolkit;
 import java.awt.Window;
 import java.io.IOException;
 import java.io.InputStream;
@@ -48,10 +49,18 @@ public final class AWTContext
 			return;
 		}
 
-		// this needs to be in core since doing this in hub plugins will break core gpu
-		System.loadLibrary("jawt");
-
 		String overridePath = System.getProperty("runelite.rlawtpath");
+		String os = System.getProperty("os.name", "no-os").toLowerCase();
+		// On JBR, loading JAWT also loads X11, which the Wayland backend doesn't use.
+		boolean wayland = overridePath == null && os.contains("nux")
+			&& "sun.awt.wl.WLToolkit".equals(Toolkit.getDefaultToolkit().getClass().getName());
+
+		// this needs to be in core since doing this in hub plugins will break core gpu
+		if (!wayland)
+		{
+			System.loadLibrary("jawt");
+		}
+
 		if (overridePath != null)
 		{
 			System.load(overridePath);
@@ -59,7 +68,6 @@ public final class AWTContext
 			return;
 		}
 
-		String os = System.getProperty("os.name", "no-os").toLowerCase();
 		String arch = System.getProperty("os.arch", "no-arch");
 		String name = "unknown";
 		if (os.contains("mac") || os.contains("darwin"))
@@ -75,7 +83,7 @@ public final class AWTContext
 		else if (os.contains("nux"))
 		{
 			os = "linux";
-			name = "librlawt.so";
+			name = wayland ? "librlawt_wayland.so" : "librlawt.so";
 		}
 
 		String path = os + "-" + arch + "/" + name;
@@ -159,6 +167,11 @@ public final class AWTContext
 	 */
 	public native void createGLContext();
 
+	/**
+	 * Returns the effective swap interval. On Wayland, VSync can stall
+	 * when the window is hidden during a swap. Use interval 0 (VSync off)
+	 * to avoid waiting for a frame callback in that case.
+	 */
 	public native int setSwapInterval(int interval);
 
 	public native void makeCurrent();

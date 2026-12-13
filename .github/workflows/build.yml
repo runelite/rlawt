@@ -123,7 +123,7 @@ jobs:
             cmake \
             openjdk-11-jdk \
             openjdk-11-jdk:arm64 \
-            libgl-dev:arm64 \
+            libgl-dev:arm64 libegl-dev:arm64 libwayland-dev:arm64 \
             g++-aarch64-linux-gnu
     - name: build linux-aarch64
       run: |
@@ -142,7 +142,7 @@ jobs:
     - uses: actions/upload-artifact@v4
       with:
         name: linux-aarch64
-        path: build/linux-aarch64/librlawt.so
+        path: build/linux-aarch64/librlawt*.so
         retention-days: 1
         if-no-files-found: error
   linux-amd64:
@@ -156,7 +156,7 @@ jobs:
       run: |
         set -e -x
         apt update
-        apt install -y cmake openjdk-11-jdk libgl-dev
+        apt install -y cmake openjdk-11-jdk libgl-dev libegl-dev libwayland-dev
     - uses: actions/download-artifact@v4
       with:
         path: jar/net/runelite/rlawt/
@@ -166,7 +166,7 @@ jobs:
         cmake -B build/linux-amd64 .
         cmake --build build/linux-amd64 --config Release
         mkdir jar/net/runelite/rlawt/linux-amd64
-        cp build/linux-amd64/librlawt.so jar/net/runelite/rlawt/linux-amd64/
+        cp build/linux-amd64/librlawt*.so jar/net/runelite/rlawt/linux-amd64/
         cp -r build/linux-amd64/CMakeFiles/jar.dir/net jar/
     - name: jar
       run: |

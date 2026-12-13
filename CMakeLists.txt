@@ -3,6 +3,11 @@ project(rlawt C)
 
 set(CMAKE_C_STANDARD 11)
 
+# Let clangd pick up the JNI include paths and per-target defines from build/.
+if ("${CMAKE_EXPORT_COMPILE_COMMANDS}" STREQUAL "")
+	set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+endif ()
+
 find_package(Java 1.8 REQUIRED)
 include(UseJava)
 set(CMAKE_FIND_FRAMEWORK NEVER) # does not find jni otherwise
@@ -40,4 +45,31 @@ elseif (APPLE)
 	target_link_libraries(rlawt ${CORE_FOUNDATION} ${QUARTZ_CORE} ${IO_SURFACE} ${OPENGL} ${APPKIT})
 elseif (UNIX)
 	target_link_libraries(rlawt GL GLX)
+endif ()
+
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+	# Keep Wayland and EGL dependencies out of the X11 library.
+	add_library(rlawt_wayland SHARED rlawt.c rlawt_wayland.c)
+	target_compile_definitions(rlawt_wayland PRIVATE RLAWT_WAYLAND)
+	target_link_libraries(rlawt_wayland rlawt-headers EGL wayland-egl wayland-client)
+
+	# Assemble a single-platform equivalent of the release jar for local builds.
+	set(arch "${CMAKE_SYSTEM_PROCESSOR}")
+	if (arch MATCHES "^(x86_64|AMD64)$")
+		set(arch amd64)
+	elseif (arch STREQUAL "arm64")
+		set(arch aarch64)
+	endif()
+	set(natives "${CMAKE_CURRENT_BINARY_DIR}/natives")
+	set(platform "net/runelite/rlawt/linux-${arch}")
+	set(output "${CMAKE_CURRENT_BINARY_DIR}/rlawt.jar")
+	get_target_property(classes jar JAR_FILE)
+	add_custom_command(OUTPUT "${output}"
+		COMMAND ${CMAKE_COMMAND} -E make_directory "${natives}/${platform}"
+		COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:rlawt>" "$<TARGET_FILE:rlawt_wayland>" "${natives}/${platform}/"
+		COMMAND ${CMAKE_COMMAND} -E copy "${classes}" "${output}"
+		COMMAND "${Java_JAR_EXECUTABLE}" uf "${output}" -C "${natives}" "${platform}"
+		DEPENDS rlawt rlawt_wayland jar "${classes}"
+		VERBATIM)
+	add_custom_target(rlawt_jar DEPENDS "${output}")
 endif ()
