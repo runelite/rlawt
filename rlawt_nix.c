@@ -27,6 +27,7 @@
 
 #include "rlawt.h"
 #include <jawt_md.h>
+#include <stdlib.h>
 #include <string.h>
 
 static XErrorEvent lastError = {0};
@@ -68,6 +69,7 @@ JNIEXPORT void JNICALL Java_net_runelite_rlawt_AWTContext_createGLContext(JNIEnv
 	}
 
 	ctx->awt.Lock(env);
+	lastError.display = 0;
 	XErrorHandler oldErrorHandler = XSetErrorHandler(rlawtXErrorHandler);
 
 	jint dsLock = ctx->ds->Lock(ctx->ds);
@@ -153,6 +155,7 @@ JNIEXPORT void JNICALL Java_net_runelite_rlawt_AWTContext_createGLContext(JNIEnv
 		rlawtThrow(env, "unable to find a fb config");
 		goto freeDisplay;
 	}
+	ctx->fbConfig = fbConfig;
 
 	const char *extensions = glXQueryExtensionsString(ctx->dpy, screen);
 
@@ -216,17 +219,62 @@ unlock:
 	rlawtUnlockAWT(env, ctx);
 }
 
+AWTContext *rlawtCreateSharedPlatform(JNIEnv *env, AWTContext *share) {
+	AWTContext *ctx = calloc(1, sizeof(AWTContext));
+	if (!ctx) {
+		rlawtThrow(env, "unable to allocate shared context");
+		return NULL;
+	}
+	ctx->sharedContext = true;
+	ctx->awt = share->awt;
+	ctx->dpy = share->dpy;
+	ctx->drawable = share->drawable;
+	ctx->fbConfig = share->fbConfig;
+
+	lastError.display = 0;
+	XErrorHandler oldErrorHandler = XSetErrorHandler(rlawtXErrorHandler);
+	GLXContext context = NULL;
+
+	const char *extensions = glXQueryExtensionsString(ctx->dpy, DefaultScreen(ctx->dpy));
+
+	PFNGLXCREATECONTEXTATTRIBSARBPROC glXCreateContextAttribsARB = NULL;
+	if (strstr(extensions, "GLX_ARB_create_context")) {
+		glXCreateContextAttribsARB = (PFNGLXCREATECONTEXTATTRIBSARBPROC) glXGetProcAddressARB("glXCreateContextAttribsARB");
+	}
+
+	if (glXCreateContextAttribsARB) {
+		context = glXCreateContextAttribsARB(ctx->dpy, ctx->fbConfig, share->context, true, NULL);
+	} else {
+		context = glXCreateNewContext(ctx->dpy, ctx->fbConfig, GLX_RGBA_TYPE, share->context, true);
+	}
+
+	XSync(ctx->dpy, false);
+	XSetErrorHandler(oldErrorHandler);
+
+	if (!context) {
+		rlawtThrow(env, "unable to create shared glx context");
+		free(ctx);
+		return NULL;
+	}
+
+	ctx->context = context;
+	ctx->contextCreated = true;
+	return ctx;
+}
+
 void rlawtContextFreePlatform(JNIEnv *env, AWTContext *ctx) {
 	if (ctx->contextCreated) {
 		glXMakeCurrent(ctx->dpy, None, None);
 		glXDestroyContext(ctx->dpy, ctx->context);
-		XCloseDisplay(ctx->dpy);
+		if (!ctx->sharedContext) {
+			XCloseDisplay(ctx->dpy);
+		}
 	}
 }
 
 JNIEXPORT jint JNICALL Java_net_runelite_rlawt_AWTContext_setSwapInterval(JNIEnv *env, jobject self, jint interval) {
 	AWTContext *ctx = rlawtGetContext(env, self);
-	if (!ctx || !rlawtContextState(env, ctx, true)) {
+	if (!ctx || !rlawtContextState(env, ctx, true) || !rlawtIsMainContext(env, ctx)) {
 		return 0;
 	}
 
@@ -276,7 +324,7 @@ JNIEXPORT void JNICALL Java_net_runelite_rlawt_AWTContext_detachCurrent(JNIEnv *
 
 JNIEXPORT void JNICALL Java_net_runelite_rlawt_AWTContext_swapBuffers(JNIEnv *env, jobject self) {
 	AWTContext *ctx = rlawtGetContext(env, self);
-	if (!ctx || !rlawtContextState(env, ctx, true)) {
+	if (!ctx || !rlawtContextState(env, ctx, true) || !rlawtIsMainContext(env, ctx)) {
 		return;
 	}
 

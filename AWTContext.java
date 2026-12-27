@@ -100,13 +100,20 @@ public final class AWTContext
 
 	private static native long create0(Component component);
 
-	public AWTContext(Component component)
+	private static native long createShared0(AWTContext share);
+
+	private AWTContext(long instance)
 	{
-		this.instance = create0(component);
+		this.instance = instance;
 		if (instance == 0)
 		{
 			throw new NullPointerException();
 		}
+	}
+
+	public AWTContext(Component component)
+	{
+		this(create0(component));
 
 		// JAWT on osx does not set our bounds when rlawt creates the CALayer
 		// so we have to calculate it's offset from the superlayer until it is first
@@ -158,6 +165,14 @@ public final class AWTContext
 	 * context.
 	 */
 	public native void createGLContext();
+
+	/**
+	 * Creates a headless context sharing resources with this context
+	 */
+	public AWTContext createSharedContext()
+	{
+		return new AWTContext(createShared0(this));
+	}
 
 	public native int setSwapInterval(int interval);
 

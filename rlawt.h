@@ -81,6 +81,7 @@ typedef struct {
 	JAWT awt;
 	JAWT_DrawingSurface *ds;
 	bool contextCreated;
+	bool sharedContext;
 
 #ifdef __APPLE__
 	CALayer *layer;
@@ -94,6 +95,7 @@ typedef struct {
 #ifdef __unix__
 	Display *dpy;
 	Drawable drawable;
+	GLXFBConfig fbConfig;
 	GLXContext context;
 	PFNGLXSWAPINTERVALEXTPROC glXSwapIntervalEXT;
 	bool glxSwapControlTear;
@@ -122,4 +124,6 @@ AWTContext *rlawtGetContext(JNIEnv *env, jobject self);
 bool rlawtContextState(JNIEnv *env, AWTContext *context, bool created);
 
 
+bool rlawtIsMainContext(JNIEnv *env, AWTContext *ctx);
+AWTContext *rlawtCreateSharedPlatform(JNIEnv *env, AWTContext *share);
 void rlawtContextFreePlatform(JNIEnv *env, AWTContext *ctx);
