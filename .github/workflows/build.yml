@@ -14,11 +14,11 @@ jobs:
         mkdir -p jdks/aarch64
         curl -Lo jdks/x86/jdk.zip 'https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.15%2B10/OpenJDK11U-jdk_x86-32_windows_hotspot_11.0.15_10.zip'
         echo "c8aa33913b27bb09cc66342e567b3a1fe0f4b136569e57e713bd56ef540d4105 jdks/x86/jdk.zip" | sha256sum -c
-        unzip jdks/x86/jdk.zip -d jdks/x86
+        /c/Windows/System32/tar.exe -xf jdks/x86/jdk.zip -C jdks/x86
         mv jdks/x86/jdk-*/* jdks/x86/
         curl -Lo jdks/aarch64/jdk.zip 'https://aka.ms/download-jdk/microsoft-jdk-11.0.19-windows-aarch64.zip'
         echo "2f321bfe2cd2a4759b061f37c82d57d8944e0983bda84d6f9a4d790dd21ccb94 jdks/aarch64/jdk.zip" | sha256sum -c
-        unzip jdks/aarch64/jdk.zip -d jdks/aarch64
+        /c/Windows/System32/tar.exe -xf jdks/aarch64/jdk.zip -C jdks/aarch64
         mv jdks/aarch64/jdk-*/* jdks/aarch64/
     - name: build windows-x86
       shell: bash
