@@ -27,6 +27,7 @@
 
 #include "rlawt.h"
 #include <jawt_md.h>
+#include <stdlib.h>
 #include <OpenGL/gl3.h>
 #include <QuartzCore/QuartzCore.h>
 
@@ -348,6 +349,39 @@ freeDSI:
 	ctx->ds->FreeDrawingSurfaceInfo(dsi);
 }
 
+AWTContext *rlawtCreateSharedPlatform(JNIEnv *env, AWTContext *share) {
+	AWTContext *ctx = calloc(1, sizeof(AWTContext));
+	if (!ctx) {
+		rlawtThrow(env, "unable to allocate shared context");
+		return NULL;
+	}
+	ctx->sharedContext = true;
+
+	CGLPixelFormatAttribute attribs[] = {
+		kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute) kCGLOGLPVersion_GL4_Core,
+		0
+	};
+	CGLPixelFormatObj pxFmt = NULL;
+	int numPxFmt = 1;
+	CGLError err = CGLChoosePixelFormat(attribs, &pxFmt, &numPxFmt);
+	if (!pxFmt || err != kCGLNoError) {
+		rlawtThrowCGLError(env, "unable to choose format", err);
+		free(ctx);
+		return NULL;
+	}
+
+	err = CGLCreateContext(pxFmt, share->context, &ctx->context);
+	CGLReleasePixelFormat(pxFmt);
+	if (!ctx->context || err != kCGLNoError) {
+		rlawtThrowCGLError(env, "unable to create shared context", err);
+		free(ctx);
+		return NULL;
+	}
+
+	ctx->contextCreated = true;
+	return ctx;
+}
+
 void rlawtContextFreePlatform(JNIEnv *env, AWTContext *ctx) {
 	poolDestroy(&ctx->pool);
 	CGLSetCurrentContext(NULL);
@@ -386,7 +420,7 @@ JNIEXPORT void JNICALL Java_net_runelite_rlawt_AWTContext_detachCurrent(JNIEnv *
 
 JNIEXPORT void JNICALL Java_net_runelite_rlawt_AWTContext_swapBuffers(JNIEnv *env, jobject self) {
 	AWTContext *ctx = rlawtGetContext(env, self);
-	if (!ctx || !rlawtContextState(env, ctx, true)) {
+	if (!ctx || !rlawtContextState(env, ctx, true) || !rlawtIsMainContext(env, ctx)) {
 		return;
 	}
 
@@ -426,7 +460,7 @@ JNIEXPORT void JNICALL Java_net_runelite_rlawt_AWTContext_swapBuffers(JNIEnv *en
 
 JNIEXPORT jint JNICALL Java_net_runelite_rlawt_AWTContext_getFramebuffer(JNIEnv *env, jobject self, jboolean front) {
 	AWTContext *ctx = rlawtGetContext(env, self);
-	if (!ctx || !rlawtContextState(env, ctx, true)) {
+	if (!ctx || !rlawtContextState(env, ctx, true) || !rlawtIsMainContext(env, ctx)) {
 		return 0;
 	}
 

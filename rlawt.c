@@ -52,6 +52,14 @@ bool rlawtContextState(JNIEnv *env, AWTContext *context, bool created) {
 	return true;
 }
 
+bool rlawtIsMainContext(JNIEnv *env, AWTContext *ctx) {
+	if (ctx->sharedContext) {
+		rlawtThrow(env, "not supported on shared contexts");
+		return false;
+	}
+	return true;
+}
+
 void rlawtUnlockAWT(JNIEnv *env, AWTContext *ctx) {
 	jthrowable exception = (*env)->ExceptionOccurred(env);
 	ctx->awt.Unlock(env);
@@ -90,6 +98,15 @@ unlock:
 free_ctx:
 	free(ctx);
 	return 0;
+}
+
+JNIEXPORT jlong JNICALL Java_net_runelite_rlawt_AWTContext_createShared0(JNIEnv *env, jclass _self, jobject shareObj) {
+	AWTContext *share = rlawtGetContext(env, shareObj);
+	if (!share || !rlawtContextState(env, share, true)) {
+		return 0;
+	}
+
+	return (jlong) rlawtCreateSharedPlatform(env, share);
 }
 
 JNIEXPORT void JNICALL Java_net_runelite_rlawt_AWTContext_destroy(JNIEnv *env, jobject self) {
@@ -194,7 +211,7 @@ JNIEXPORT jlong JNICALL Java_net_runelite_rlawt_AWTContext_getWGLHDC(JNIEnv *env
 #ifndef __APPLE__
 JNIEXPORT jint JNICALL Java_net_runelite_rlawt_AWTContext_getFramebuffer(JNIEnv *env, jobject self, jboolean front) {
 	AWTContext *ctx = rlawtGetContext(env, self);
-	if (!ctx || !rlawtContextState(env, ctx, true)) {
+	if (!ctx || !rlawtContextState(env, ctx, true) || !rlawtIsMainContext(env, ctx)) {
 		return 0;
 	}
 

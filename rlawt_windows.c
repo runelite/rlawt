@@ -27,6 +27,7 @@
 
 #include "rlawt.h"
 #include <jawt_md.h>
+#include <stdlib.h>
 #include <wingdi.h>
 
 void rlawtThrow(JNIEnv *env, const char *msg) {
@@ -174,6 +175,35 @@ unlock:
 	}
 }
 
+AWTContext *rlawtCreateSharedPlatform(JNIEnv *env, AWTContext *share) {
+	AWTContext *ctx = calloc(1, sizeof(AWTContext));
+	if (!ctx) {
+		rlawtThrow(env, "unable to allocate shared context");
+		return NULL;
+	}
+	ctx->sharedContext = true;
+	ctx->awt = share->awt;
+	ctx->dspi = share->dspi;
+
+	// Same HDC guarantees the same pixel format, which wglShareLists requires.
+	ctx->context = wglCreateContext(ctx->dspi->hdc);
+	if (!ctx->context) {
+		rlawtThrow(env, "unable to create shared context");
+		free(ctx);
+		return NULL;
+	}
+
+	if (!wglShareLists(share->context, ctx->context)) {
+		rlawtThrow(env, "unable to share lists");
+		wglDeleteContext(ctx->context);
+		free(ctx);
+		return NULL;
+	}
+
+	ctx->contextCreated = true;
+	return ctx;
+}
+
 void rlawtContextFreePlatform(JNIEnv *env, AWTContext *ctx) {
 	if (ctx->context) {
 		wglDeleteContext(ctx->context);
@@ -185,7 +215,7 @@ void rlawtContextFreePlatform(JNIEnv *env, AWTContext *ctx) {
 
 JNIEXPORT jint JNICALL Java_net_runelite_rlawt_AWTContext_setSwapInterval(JNIEnv *env, jobject self, jint interval) {
 	AWTContext *ctx = rlawtGetContext(env, self);
-	if (!ctx || !rlawtContextState(env, ctx, true)) {
+	if (!ctx || !rlawtContextState(env, ctx, true) || !rlawtIsMainContext(env, ctx)) {
 		return 0;
 	}
 
@@ -225,7 +255,7 @@ JNIEXPORT void JNICALL Java_net_runelite_rlawt_AWTContext_detachCurrent(JNIEnv *
 
 JNIEXPORT void JNICALL Java_net_runelite_rlawt_AWTContext_swapBuffers(JNIEnv *env, jobject self) {
 	AWTContext *ctx = rlawtGetContext(env, self);
-	if (!ctx || !rlawtContextState(env, ctx, true)) {
+	if (!ctx || !rlawtContextState(env, ctx, true) || !rlawtIsMainContext(env, ctx)) {
 		return;
 	}
 
